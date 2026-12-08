@@ -202,6 +202,13 @@ for _f, (_pf, _nt, _G) in COLAS.items():
                                                          **({} if _nt is None else {'Nt': _nt}))
 # La nube del artículo con Gamma = 0.10 en una retícula con el doble de filas y de columnas, para la convergencia.
 CORRIDAS['H2_p2_100'] = _c(masa_de_gamma(None, 0.10), 1, 0.0, nj=6400, nq=200)
+# 2026-12-08: imágenes del espacio de fases para el artículo (Fig. 1 de la Sección V y plano de zeta de la VI): las nubes
+# B2q, B02q y B4q de vlasov-poisson_PIC (M_gas/M = 0.01, 0.02 y 0.1, L igual) en la retícula de 3200 x 200 recortada
+# (124 000 partículas, frente a 7800 en la de 400 x 100), hasta 30 tau_1. Más filas que columnas porque a tiempos largos
+# el paso en J es el que separa los filamentos de la espiral. Sin `fijo`: con retículas distintas la comparación de
+# preparar() armaría una matriz de 40 000 x 124 000 distancias.
+for _m in (0.01, 0.02, 0.1):
+    CORRIDAS[f'I_M{int(round(_m*1000)):03d}'] = _c(_m, 1, 0.0, nj=3200, nq=200)
 # Consistencia de las familias nuevas con el código de L fija: las nubes J05_0.01, J20_0.08 y K_0.04 de
 # vlasov-poisson_PIC en su retícula de 400 x 25 (aquí recortada donde el peso baja de 1e-7 de su máximo), con L
 # igual, hasta t = 2000. Comprueban el dato inicial, el fondo del código y el mapa de ángulo-acción con otra s_J y
@@ -239,6 +246,8 @@ TANDAS = {
     'colas':           ['H_anillo_100', 'H_anillo_050', 'H_meseta_100', 'H_meseta_050', 'H_h05_100', 'H_h05_050',
                         'H_p2_150', 'H_p2_100', 'H_p2_050', 'H_p2_025', 'H_p4_100', 'H_p4_050'],
     'colas_fina':      ['H2_p2_100'],
+    # Imágenes del espacio de fases para el artículo (2026-12-08); 124 000 partículas cada una, caben en 16 GB.
+    'imagenes':        ['I_M100', 'I_M020', 'I_M010'],
 }
 # Series del modelo reducido (reducido.py) que acompañan a las corridas, con las CPUs de su trabajo de Slurm, en el
 # orden en que todo.sh las envía: la más larga primero.
