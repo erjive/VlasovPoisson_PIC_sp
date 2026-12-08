@@ -209,6 +209,12 @@ CORRIDAS['H2_p2_100'] = _c(masa_de_gamma(None, 0.10), 1, 0.0, nj=6400, nq=200)
 # preparar() armaría una matriz de 40 000 x 124 000 distancias.
 for _m in (0.01, 0.02, 0.1):
     CORRIDAS[f'I_M{int(round(_m*1000)):03d}'] = _c(_m, 1, 0.0, nj=3200, nq=200)
+# El anillo y la meseta con Gamma = 0.10 en la retícula de H2_p2_100 (6400 x 200: 133 640 y 110 968 partículas, frente a
+# 33 384 y 27 716 en 3200 x 100), con la masa y el tiempo final de H_anillo_100 y H_meseta_100: en la figura del plano zeta
+# de las formas (vlasov-poisson_PIC, colas.py zeta_formas) se veían granulados a 10 tau_1.
+for _f in ('anillo', 'meseta'):
+    CORRIDAS[f'H2_{_f}_100'] = _c(masa_de_gamma(COLAS[_f][0], 0.10), 1, 0.0, nj=6400, nq=200, perfil=COLAS[_f][0],
+                                  Nt=COLAS[_f][1])
 # Consistencia de las familias nuevas con el código de L fija: las nubes J05_0.01, J20_0.08 y K_0.04 de
 # vlasov-poisson_PIC en su retícula de 400 x 25 (aquí recortada donde el peso baja de 1e-7 de su máximo), con L
 # igual, hasta t = 2000. Comprueban el dato inicial, el fondo del código y el mapa de ángulo-acción con otra s_J y
@@ -248,6 +254,8 @@ TANDAS = {
     'colas_fina':      ['H2_p2_100'],
     # Imágenes del espacio de fases para el artículo (2026-12-08); 124 000 partículas cada una, caben en 16 GB.
     'imagenes':        ['I_M100', 'I_M020', 'I_M010'],
+    # El anillo (2121 instantáneas) y la meseta en 6400 x 200: su bulto.npz pesa 4.6 y 2.4 GB; con -m 32G.
+    'imagenes2':       ['H2_anillo_100', 'H2_meseta_100'],
 }
 # Series del modelo reducido (reducido.py) que acompañan a las corridas, con las CPUs de su trabajo de Slurm, en el
 # orden en que todo.sh las envía: la más larga primero.

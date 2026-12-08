@@ -1,0 +1,35 @@
+# Nube H2_anillo_100: F_0(Q, J) con s_Q = s_J = 0.1 por exp(-(L - 2)^2/s_L^2), s_L = 0, factor en J anillo 0.15 0.03 (reducido.perfil_J),
+# M_gas = 0.01427, retícula 6400 x 200 recortada (2570 x 52) por N_L = 1:
+# 133640 partículas, N_ef = 12849. Generado por reproducir/scripts/nube_L.py.
+# Cambios: Nt = 424000.
+state            = checkpoint
+CheckPointfile   = rep/12_nube/ic/H2_anillo_100.dat
+Nrc              = 2570
+Npc              = 52
+Nlc              = 1
+a0               = 0.01427
+l0               = 2.0
+sl               = 0.5
+sr               = 0.1
+sp               = 0.1
+lminc            = 1.5
+lmaxc            = 2.5
+rminc            = 3.0
+rmaxc            = 14.0
+pminc            = -0.25
+pmaxc            = 0.25
+dr               = 0.1
+rmin             = 0.0
+rmax             = 20.0
+pmax             = 2.0
+courant          = 1.0
+Nt               = 424000
+integrator       = yoshida4
+bsplineorder     = 1
+BGtype           = Isochrone
+autointeraction  = .true.
+spatial_output   = 200
+field_output     = 200
+time_output      = 20000
+output_format    = raw
+directory        = rep/12_nube/H2_anillo_100
