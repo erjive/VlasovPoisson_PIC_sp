@@ -209,6 +209,11 @@ CORRIDAS['H2_p2_100'] = _c(masa_de_gamma(None, 0.10), 1, 0.0, nj=6400, nq=200)
 # preparar() armaría una matriz de 40 000 x 124 000 distancias.
 for _m in (0.01, 0.02, 0.1):
     CORRIDAS[f'I_M{int(round(_m*1000)):03d}'] = _c(_m, 1, 0.0, nj=3200, nq=200)
+# 2026-12-18: las mismas tres nubes con 10^6 partículas, para las figuras del espacio de fases (con 124 384 se ven las
+# partículas sueltas en el zoom de la Fig. 2 y los rayos de las columnas de la retícula en t = 0) y para la convergencia
+# de m_ex: retícula 3200 x 1600 recortada (2392 x 420 = 1 004 640), las filas en J de I_M y ocho veces sus columnas.
+for _m in (0.01, 0.02, 0.1):
+    CORRIDAS[f'I6_M{int(round(_m*1000)):03d}'] = _c(_m, 1, 0.0, nj=3200, nq=1600)
 # El anillo y la meseta con Gamma = 0.10 en la retícula de H2_p2_100 (6400 x 200: 133 640 y 110 968 partículas, frente a
 # 33 384 y 27 716 en 3200 x 100), con la masa y el tiempo final de H_anillo_100 y H_meseta_100: en la figura del plano zeta
 # de las formas (vlasov-poisson_PIC, colas.py zeta_formas) se veían granulados a 10 tau_1.
@@ -256,6 +261,9 @@ TANDAS = {
     'imagenes':        ['I_M100', 'I_M020', 'I_M010'],
     # El anillo (2121 instantáneas) y la meseta en 6400 x 200: su bulto.npz pesa 4.6 y 2.4 GB; con -m 32G.
     'imagenes2':       ['H2_anillo_100', 'H2_meseta_100'],
+    # Las de 10^6 partículas (2026-12-18): 32 GB de raw y 16 GB de bulto.npz cada una; con el análisis por instantánea
+    # caben en los 16 GB de memoria de enviar.sh.
+    'millon':          ['I6_M020', 'I6_M100', 'I6_M010'],
 }
 # Series del modelo reducido (reducido.py) que acompañan a las corridas, con las CPUs de su trabajo de Slurm, en el
 # orden en que todo.sh las envía: la más larga primero.
@@ -516,6 +524,67 @@ class MapaL(MapaAA):
         return MapaAA._raiz(self, E, L, a, b, it)
 
 
+# Archivos grandes (2026-12-18). Con 10^6 partículas y 1000 instantáneas, R, P, Q y J ocupan 4 GB cada uno en precisión
+# simple: el análisis los escribe fila por fila (_Serie, _empaquetar) y las medidas los leen del disco por instantánea
+# (arreglo), sin cargarlos enteros. bulto.npz no cambia: es el mismo zip sin comprimir que escribe np.savez.
+def arreglo(npz, clave):
+    """El arreglo `clave` de un .npz sin leerlo entero: un memmap de solo lectura sobre su .npy dentro del zip (np.savez
+    no comprime; es casimires.mapa de vlasov-poisson_PIC). Si el arreglo está comprimido, lo lee entero con np.load."""
+    import zipfile, struct
+    with zipfile.ZipFile(npz) as z:
+        inf = z.getinfo(clave + '.npy')
+    if inf.compress_type != zipfile.ZIP_STORED:
+        return np.load(npz)[clave]
+    with open(npz, 'rb') as f:
+        f.seek(inf.header_offset)
+        nl, xl = struct.unpack('<HH', f.read(30)[26:30])
+        f.seek(inf.header_offset + 30 + nl + xl)
+        v = np.lib.format.read_magic(f)
+        lee = np.lib.format.read_array_header_1_0 if v == (1, 0) else np.lib.format.read_array_header_2_0
+        forma, fortran, tipo = lee(f)
+        pos = f.tell()
+    return np.memmap(npz, dtype=tipo, mode='r', offset=pos, shape=forma, order='F' if fortran else 'C')
+
+
+class _Serie:
+    """Un .npy de forma (filas, n) escrito fila por fila, sin tenerlo en memoria: la cabecera que escribe np.save y
+    después cada fila, convertida al tipo del archivo como lo haría astype. cerrar() comprueba que estén todas."""
+
+    def __init__(self, archivo, filas, n, tipo=np.float32):
+        self.tipo, self.forma, self.k = np.dtype(tipo), (filas, n), 0
+        self.f = open(archivo, 'wb')
+        np.lib.format.write_array_header_1_0(self.f, dict(descr=np.lib.format.dtype_to_descr(self.tipo),
+                                                          fortran_order=False, shape=self.forma))
+
+    def anadir(self, x):
+        x = np.ascontiguousarray(x, self.tipo)
+        if x.shape != self.forma[1:] or self.k == self.forma[0]:
+            raise ValueError(f'{self.f.name}: fila {self.k} de forma {x.shape}, se esperaba {self.forma}')
+        self.f.write(x.tobytes()); self.k += 1
+
+    def cerrar(self):
+        self.f.close()
+        if self.k != self.forma[0]:
+            raise ValueError(f'{self.f.name}: {self.k} filas de {self.forma[0]}')
+
+
+def _empaquetar(sal, pequenos, grandes):
+    """Escribe sal como np.savez(sal, **pequenos, **grandes): un zip sin comprimir con un .npy por clave, en ese orden.
+    pequenos son arreglos en memoria; grandes, rutas de .npy ya escritos, que se copian por trozos y se borran en cuanto
+    están dentro. Se escribe en sal + '.tmp' y se renombra al final, para que una interrupción no deje un .npz a medias
+    que las demás etapas tomarían por bueno."""
+    import zipfile
+    tmp = sal + '.tmp'
+    with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_STORED, allowZip64=True) as z:
+        for k, v in pequenos.items():
+            with z.open(f'{k}.npy', 'w', force_zip64=True) as f:
+                np.lib.format.write_array(f, np.asanyarray(v), allow_pickle=False)
+        for k, archivo in grandes.items():
+            z.write(archivo, f'{k}.npy')
+            os.remove(archivo)
+    os.replace(tmp, sal)
+
+
 def _mapear(tarea):
     raw, indices, pot = tarea
     c = CorridaRaw(raw)
@@ -541,10 +610,18 @@ def _mapear(tarea):
     return sal
 
 
+# Instantáneas por tarea del análisis. Cada instantánea vuelve de _mapear con seis arreglos de float64 por partícula
+# (48 MB con 10^6 partículas): con lotes chicos, el proceso principal guarda poco a la vez. No cambia el resultado.
+LOTE = 5
+
+
 def analizar(solo=None, procesos=None):
     """Escribe <n>/bulto.npz con las mismas claves que bulto.analizar de vlasov-poisson_PIC, más L:
     t, hk (mapa del potencial del instante), hk_desnudo, phi_self, r, w (masa relativa, f L), L y,
-    en precisión simple, R, P, Q, J de cada partícula en cada instantánea."""
+    en precisión simple, R, P, Q, J de cada partícula en cada instantánea.
+    Desde el 2026-12-18 cada instantánea va al disco en cuanto se calcula: R, P, Q y J se escriben fila por fila en
+    <n>/bulto_tmp/ y al final se empaquetan en bulto.npz, igual al que escribía np.savez. La memoria ya no crece con el
+    número de instantáneas (antes guardaba todo dos veces: unos 32 GB con 10^6 partículas y 1000 instantáneas)."""
     from multiprocessing import Pool
     procesos = procesos or int(os.environ.get('VP_PROCESOS', '4'))
     for n in CORRIDAS:
@@ -552,10 +629,15 @@ def analizar(solo=None, procesos=None):
             continue
         t0 = time.time()
         raw = ruta(n, 'vlasov_output.raw')
-        c = CorridaRaw(raw); nt = len(c); rg = c.r; s0 = c[0]; c.cerrar()
+        c = CorridaRaw(raw); nt = len(c); rg = c.r; s0 = c[0]; npart = {e['Npart'] for e in c._indice}; c.cerrar()
+        if len(npart) != 1:
+            sys.exit(f'{n}: el número de partículas cambia entre instantáneas ({sorted(npart)})')
         w, L = s0['fl'], s0['l_part']
-        grupos = [(raw, list(range(i, min(i + 25, nt))), CORRIDAS[n]['pot']) for i in range(0, nt, 25)]
-        t, R_, P_, Q_, J_, ps, hk, hkd, en = ([] for _ in range(9))
+        tmp = ruta(n, 'bulto_tmp'); os.makedirs(tmp, exist_ok=True)
+        grandes = {k: os.path.join(tmp, f'{k}.npy') for k in 'RPQJ'}
+        series = {k: _Serie(archivo, nt, len(w)) for k, archivo in grandes.items()}
+        grupos = [(raw, list(range(i, min(i + LOTE, nt))), CORRIDAS[n]['pot']) for i in range(0, nt, LOTE)]
+        t, ps, hk, hkd, en = ([] for _ in range(5))
         malos = 0
         with Pool(procesos) as pool:
             for b in pool.imap(_mapear, grupos):
@@ -564,13 +646,16 @@ def analizar(solo=None, procesos=None):
                     malos = max(malos, int((~np.isfinite(q) | ~np.isfinite(j)).sum()))
                     hk.append([np.nansum(w*np.exp(-1j*m*q)) for m in range(6)])
                     hkd.append([np.nansum(w*np.exp(-1j*m*qd)) for m in range(6)])
-                    R_.append(r.astype(np.float32)); P_.append(p.astype(np.float32))
-                    Q_.append(q.astype(np.float32)); J_.append(j.astype(np.float32))
+                    for k, x in zip('RPQJ', (r, p, q, j)):
+                        series[k].anadir(x)
+        for s in series.values():
+            s.cerrar()
         t, ps, hk, hkd = np.array(t), np.array(ps), np.array(hk), np.array(hkd)
         hk = hk/hk[:, :1].real
         hkd = hkd/hkd[:, :1].real
-        np.savez(ruta(n, 'bulto.npz'), t=t, hk=hk, hk_desnudo=hkd, phi_self=ps, r=rg, w=w, L=L, energia=np.array(en),
-                 R=np.array(R_), P=np.array(P_), Q=np.array(Q_), J=np.array(J_))
+        _empaquetar(ruta(n, 'bulto.npz'), dict(t=t, hk=hk, hk_desnudo=hkd, phi_self=ps, r=rg, w=w, L=L,
+                                               energia=np.array(en)), grandes)
+        os.rmdir(tmp)
         print(f'  analizado {n}: {len(t)} instantáneas, {len(w)} partículas ({time.time()-t0:.0f} s);'
               f' sin mapa en alguna instantánea: {malos}; |dE/E| <= {np.abs(np.array(en)/en[0] - 1).max():.1e}', flush=True)
 
@@ -587,18 +672,29 @@ def tau_de(n):
 
 
 def plano(npz, sal, tau=TAU1, sj=SJ, kappa=KAPPA):
-    """Medidas en el plano de zeta (reducido.medidas_plano) de un bulto.npz; se guardan en sal."""
+    """Medidas en el plano de zeta (reducido.medidas_plano) de un bulto.npz; se guardan en sal. Q y J se leen por
+    instantánea y X, Y van a dos .npy junto a sal (sal.X.npy, sal.Y.npy) que medidas_plano lee del disco y que se borran
+    al terminar (2026-12-18: antes los cuatro arreglos estaban enteros en memoria)."""
     if os.path.exists(sal):
         return np.load(sal)
     d = np.load(npz)
     t, w = d['t'], np.asarray(d['w'], float)
-    Q, J = d['Q'], d['J']
-    ok = np.isfinite(Q).all(0) & np.isfinite(J).all(0)
-    X = np.empty((len(t), int(ok.sum())), np.float32); Y = np.empty_like(X)
+    Q, J = arreglo(npz, 'Q'), arreglo(npz, 'J')
+    ok = np.ones(Q.shape[1], bool)
     for k in range(len(t)):
-        a = np.sqrt(2.0*J[k][ok].astype(float)); q = Q[k][ok].astype(float)
-        X[k], Y[k] = a*np.cos(q), a*np.sin(q)
-    M = R.medidas_plano(t, X, Y, w[ok], sj, tau, kappa)
+        ok &= np.isfinite(Q[k]) & np.isfinite(J[k])
+    rx, ry = sal + '.X.npy', sal + '.Y.npy'
+    try:
+        sx, sy = _Serie(rx, len(t), int(ok.sum())), _Serie(ry, len(t), int(ok.sum()))
+        for k in range(len(t)):
+            a = np.sqrt(2.0*J[k][ok].astype(float)); q = Q[k][ok].astype(float)
+            sx.anadir(a*np.cos(q)); sy.anadir(a*np.sin(q))
+        sx.cerrar(); sy.cerrar()
+        M = R.medidas_plano(t, np.load(rx, mmap_mode='r'), np.load(ry, mmap_mode='r'), w[ok], sj, tau, kappa)
+    finally:
+        for archivo in (rx, ry):
+            if os.path.exists(archivo):
+                os.remove(archivo)
     np.savez(sal, fuera=1.0 - w[ok].sum()/w.sum(), **M)
     return np.load(sal)
 
@@ -615,7 +711,7 @@ def por_capas(n):
     sal = ruta(n, 'capas.npz')
     if not os.path.exists(sal):
         d = np.load(ruta(n, 'bulto.npz'))
-        t, w, L = d['t'], np.asarray(d['w'], float), d['L']; Q = d['Q']
+        t, w, L = d['t'], np.asarray(d['w'], float), d['L']; Q = arreglo(ruta(n, 'bulto.npz'), 'Q')
         v, inv = np.unique(L, return_inverse=True)
         W = np.bincount(inv, weights=w)
         h = np.empty((len(t), len(v)), complex)
@@ -693,7 +789,7 @@ def perfiles(n, tiempos=(3, 5, 10, 15, 20, 25), nb=40, xmax=0.4, archivo='perfil
     sal = ruta(n, archivo)
     if not os.path.exists(sal):
         d = np.load(ruta(n, 'bulto.npz'))
-        t, w = d['t'], np.asarray(d['w'], float); Q, J = d['Q'], d['J']
+        t, w = d['t'], np.asarray(d['w'], float); Q, J = (arreglo(ruta(n, 'bulto.npz'), k) for k in 'QJ')
         sj, tau = CORRIDAS[n]['sj'], tau_de(n)
         x = np.linspace(0.0, xmax, nb + 1); bordes = x*sj; dJ = np.diff(bordes); W = w.sum()
         f0 = np.zeros((len(tiempos), nb)); a = np.zeros((len(tiempos), 3, nb)); tt = np.zeros(len(tiempos))
@@ -726,7 +822,7 @@ def cinematica(n, t0s=(3, 5, 10), base=30):
     sal = ruta(n, 'cinematica.npz')
     if not os.path.exists(sal):
         d = np.load(ruta(n, 'bulto.npz'))
-        t, w = d['t'], np.asarray(d['w'], float); Q = d['Q']; tau = tau_de(n); W = w.sum()
+        t, w = d['t'], np.asarray(d['w'], float); Q = arreglo(ruta(n, 'bulto.npz'), 'Q'); tau = tau_de(n); W = w.sum()
         hc = np.full((len(t0s), 3, len(t)), np.nan, complex); t0 = np.zeros(len(t0s))
         for i, T in enumerate(t0s):
             k0 = int(np.argmin(np.abs(t - T*tau))); k1 = min(k0 + base, len(t) - 1); t0[i] = t[k0]
@@ -1034,7 +1130,8 @@ def fase(solo=None):
             continue
         d = np.load(ruta(n, 'bulto.npz'))
         t = d['t']; idx = [int(np.argmin(np.abs(t - x*TAU1))) for x in FASE_TIEMPOS] + [len(t) - 1]
-        np.savez(sal, t=t[idx], R=d['R'][idx], P=d['P'][idx], Q=d['Q'][idx], J=d['J'][idx], w=d['w'], L=d['L'])
+        g = {k: arreglo(ruta(n, 'bulto.npz'), k)[idx] for k in 'RPQJ'}      # solo esas instantáneas
+        np.savez(sal, t=t[idx], **g, w=d['w'], L=d['L'])
         print(f'  {n}: fase.npz con t/tau_1 = {", ".join(f"{x:.1f}" for x in t[idx]/TAU1)}, {len(d["w"])} partículas', flush=True)
 
 
