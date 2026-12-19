@@ -1,0 +1,35 @@
+# Nube H6_p4_100: F_0(Q, J) con s_Q = s_J = 0.1 por exp(-(L - 2)^2/s_L^2), s_L = 0, factor en J p 4 (reducido.perfil_J),
+# M_gas = 0.01385, retícula 3200 x 1600 recortada (2550 x 420) por N_L = 1:
+# 1071000 partículas, N_ef = 117474. Generado por reproducir/scripts/nube_L.py.
+# Cambios: Nt = 71400.
+state            = checkpoint
+CheckPointfile   = rep/12_nube/ic/H6_p4_100.dat
+Nrc              = 2550
+Npc              = 420
+Nlc              = 1
+a0               = 0.01385
+l0               = 2.0
+sl               = 0.5
+sr               = 0.1
+sp               = 0.1
+lminc            = 1.5
+lmaxc            = 2.5
+rminc            = 3.0
+rmaxc            = 14.0
+pminc            = -0.25
+pmaxc            = 0.25
+dr               = 0.1
+rmin             = 0.0
+rmax             = 20.0
+pmax             = 2.0
+courant          = 1.0
+Nt               = 71400
+integrator       = yoshida4
+bsplineorder     = 1
+BGtype           = Isochrone
+autointeraction  = .true.
+spatial_output   = 200
+field_output     = 200
+time_output      = 20000
+output_format    = raw
+directory        = rep/12_nube/H6_p4_100

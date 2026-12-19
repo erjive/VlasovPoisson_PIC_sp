@@ -214,12 +214,35 @@ for _m in (0.01, 0.02, 0.1):
 # de m_ex: retícula 3200 x 1600 recortada (2392 x 420 = 1 004 640), las filas en J de I_M y ocho veces sus columnas.
 for _m in (0.01, 0.02, 0.1):
     CORRIDAS[f'I6_M{int(round(_m*1000)):03d}'] = _c(_m, 1, 0.0, nj=3200, nq=1600)
+# 2026-12-19: las otras tres curvas de la Fig. 3 del artículo (bulto.articulo, |h_1| y D frente a t) con 10^6 partículas,
+# en la retícula de I6_M: B1 (M_gas/M = 10^-3, 400 x 25), B025h (0.025, 3200 x 100) y B0 (sin autogravedad, 400 x 25,
+# con la masa de B0). Con 400 x 100 a M_gas/M = 0.01 la cola de D sale 3.9 veces la de 10^6 entre 20 y 31 tau_1, y con
+# 400 x 25, 27 veces.
+for _m in (0.001, 0.025):
+    CORRIDAS[f'I6_M{int(round(_m*1000)):03d}'] = _c(_m, 1, 0.0, nj=3200, nq=1600)
+CORRIDAS['I6_libre'] = _c(0.01, 1, 0.0, nj=3200, nq=1600, autointeraction='.false.')
 # El anillo y la meseta con Gamma = 0.10 en la retícula de H2_p2_100 (6400 x 200: 133 640 y 110 968 partículas, frente a
 # 33 384 y 27 716 en 3200 x 100), con la masa y el tiempo final de H_anillo_100 y H_meseta_100: en la figura del plano zeta
 # de las formas (vlasov-poisson_PIC, colas.py zeta_formas) se veían granulados a 10 tau_1.
 for _f in ('anillo', 'meseta'):
     CORRIDAS[f'H2_{_f}_100'] = _c(masa_de_gamma(COLAS[_f][0], 0.10), 1, 0.0, nj=6400, nq=200, perfil=COLAS[_f][0],
                                   Nt=COLAS[_f][1])
+# 2026-12-18: las cuatro formas de la Fig. 11 del artículo (colas.fase_formas) con 10^6 partículas, con la masa de
+# H_<forma>_100 (Gamma = 0.10) y solo hasta 11 tau_1 de cada forma (la figura llega a 10 tau_1; pasos en múltiplos de la
+# salida): p4 y h05 en 3200 x 1600 (1 071 000 y 916 020 partículas), anillo y meseta en 6400 x 1600 (1 079 400 y
+# 896 280), dieciséis y ocho veces las columnas de H_ y H2_.
+for _f, _nj, _nt in (('p4', 3200, 71400), ('h05', 3200, 86200), ('anillo', 6400, 154400), ('meseta', 6400, 99000)):
+    CORRIDAS[f'H6_{_f}_100'] = _c(masa_de_gamma(COLAS[_f][0], 0.10), 1, 0.0, nj=_nj, nq=1600, perfil=COLAS[_f][0], Nt=_nt)
+# 2026-12-19: L distribuida con 10^6 partículas, para la figura del plano zeta de la Sección VIII (bulto_L_fase: con
+# 200 x 50 se ven partículas sueltas) y la convergencia de la frontera en N_Q y en N_L (con 200 x 50, N_Q = 50; |h_1| del
+# gas entero cambiaba de 6.7e-3 a 3.7e-3 entre N_L = 20 y 30). M_gas/M = 0.03 con s_L = 0 en 3200 x 1600 (1 004 640) y
+# con s_L = 0.01, 0.02 y 0.04 en 400 x 200 con N_L = 64 (15 548 x 64 = 995 072; N_L de 2 a 5 veces el mínimo de
+# `reticulas`); M_gas/M = 0.05 con s_L = 0.06 y 0.08 en 400 x 100 con N_L = 128 (7774 x 128 = 995 072).
+CORRIDAS['L6_M030_s000'] = _c(0.03, 1, 0.0, nj=3200, nq=1600)
+for _sl in (0.01, 0.02, 0.04):
+    CORRIDAS[f'L6_M030_s{int(round(_sl*1000)):03d}'] = _c(0.03, 64, _sl, nj=400, nq=200)
+for _sl in (0.06, 0.08):
+    CORRIDAS[f'L6_M050_s{int(round(_sl*1000)):03d}'] = _c(0.05, 128, _sl, nj=400, nq=100)
 # Consistencia de las familias nuevas con el código de L fija: las nubes J05_0.01, J20_0.08 y K_0.04 de
 # vlasov-poisson_PIC en su retícula de 400 x 25 (aquí recortada donde el peso baja de 1e-7 de su máximo), con L
 # igual, hasta t = 2000. Comprueban el dato inicial, el fondo del código y el mapa de ángulo-acción con otra s_J y
@@ -264,6 +287,12 @@ TANDAS = {
     # Las de 10^6 partículas (2026-12-18): 32 GB de raw y 16 GB de bulto.npz cada una; con el análisis por instantánea
     # caben en los 16 GB de memoria de enviar.sh.
     'millon':          ['I6_M020', 'I6_M100', 'I6_M010'],
+    # Las otras tres curvas de la Fig. 3 con 10^6 partículas (2026-12-19).
+    'millon_series':   ['I6_M025', 'I6_M001', 'I6_libre'],
+    # Las cuatro formas de la Fig. 11 con 10^6 partículas hasta 11 tau_1 (2026-12-18), la más larga primero.
+    'millon_formas':   ['H6_anillo_100', 'H6_meseta_100', 'H6_h05_100', 'H6_p4_100'],
+    # L distribuida con 10^6 partículas (2026-12-19): figura del plano zeta y convergencia de la frontera.
+    'millon_L':        ['L6_M030_s000', 'L6_M030_s010', 'L6_M030_s020', 'L6_M030_s040', 'L6_M050_s060', 'L6_M050_s080'],
 }
 # Series del modelo reducido (reducido.py) que acompañan a las corridas, con las CPUs de su trabajo de Slurm, en el
 # orden en que todo.sh las envía: la más larga primero.
@@ -597,7 +626,8 @@ def _mapear(tarea):
     for i in indices:
         s = c[i]
         r, p, L = s['r_part'], s['p_part'], s['l_part']
-        ps = s['potential'] - phib
+        # Sin autointeraction el código no escribe el potencial (raw_io): el del gas es cero y el del instante, el externo.
+        ps = s['potential'] - phib if 'potential' in s else np.zeros_like(rg)
         if pot == 'isocrono':
             Q, J, _ = MapaL(rg, ps)(r, p, L)    # potencial de este instante, L de cada partícula
             Qd, Jd, _ = aa_isocrono(r, p, L)    # isócrono desnudo
@@ -1135,6 +1165,44 @@ def fase(solo=None):
         print(f'  {n}: fase.npz con t/tau_1 = {", ".join(f"{x:.1f}" for x in t[idx]/TAU1)}, {len(d["w"])} partículas', flush=True)
 
 
+def instantaneas_figuras(t, tau, kappa=KAPPA):
+    """Índices de las instantáneas que usan las figuras del espacio de fases del artículo, en los tiempos t de una
+    corrida con tau_1 = tau: bulto.fig_fase (Fig. 2) la primera, la última y las más cercanas a 0.5 y 3 TAU1;
+    casimires.figura_origen (Fig. 7) las más cercanas a 0, 1, 2, 4, 12 y 113 períodos radiales 2 pi/kappa de la órbita
+    circular; colas.fase_rapidez y fase_formas (Figs. 10 y 11) las más cercanas a 3 y 10 tau y, como colas._strobo, al
+    múltiplo del período radial más cercano a 1, 3 y 10 tau."""
+    T = 2*np.pi/kappa
+    cerca = lambda x: int(np.argmin(np.abs(t - x)))
+    idx = {0, len(t) - 1}
+    idx |= {cerca(x*TAU1) for x in (0.5, 3)}
+    idx |= {cerca(k*T) for k in (0, 1, 2, 4, 12, 113)}
+    idx |= {cerca(x*tau) for x in (3, 10)}
+    idx |= {cerca(np.round(x*tau/T)*T) for x in (1, 3, 10)}
+    return np.array(sorted(idx))
+
+
+def fotos(solo=None):
+    """Extrae de <n>/bulto.npz las instantáneas de instantaneas_figuras a <n>/fotos.npz (2026-12-18): t (todas las
+    instantáneas), idx (las extraídas), w, L y R, P, Q, J en esas instantáneas. Con 10^6 partículas son 16 MB por
+    instantánea en lugar de los 16 GB del bulto.npz. Corre donde está el bulto.npz (el cluster); traer.sh lo trae y
+    bulto.fotos lo lee. Por omisión, las corridas de 10^6 partículas (I6_)."""
+    for n in (solo or [m for m in CORRIDAS if m.startswith('I6_')]):
+        sal, npz = ruta(n, 'fotos.npz'), ruta(n, 'bulto.npz')
+        if os.path.exists(sal):
+            print(f'  {n}: ya está')
+            continue
+        if not os.path.exists(npz):
+            print(f'  {n}: no hay bulto.npz')
+            continue
+        t0 = time.time()
+        d = np.load(npz); t = d['t']
+        idx = instantaneas_figuras(t, tau_de(n), kappa_de(n))
+        g = {k: arreglo(npz, k)[idx] for k in 'RPQJ'}                       # solo esas filas del disco
+        np.savez(sal, t=t, idx=idx, w=d['w'], L=d['L'], **g)
+        print(f'  {n}: fotos.npz con {len(idx)} instantáneas (t/tau_1 = {", ".join(f"{x:.2f}" for x in t[idx]/tau_de(n))}),'
+              f' {len(d["w"])} partículas ({time.time()-t0:.0f} s)', flush=True)
+
+
 def figura_fase():
     """Figura de la Sección 8: densidad de masa del gas en el plano de la amplitud compleja de la oscilación radial,
     zeta = sqrt(2J) exp(i(Q - kappa_0 t)), con (Q, J) del potencial del instante y la L de cada partícula, para
@@ -1605,7 +1673,7 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('paso', choices=['preparar', 'tiempo', 'correr', 'analizar', 'medir', 'medir_capas', 'medir_colas', 'tanda', 'lista',
                                      'prueba', 'modelo', 'consistencia', 'tabla', 'reticulas', 'figura', 'frontera', 'articulo',
-                                     'fase', 'figura_fase', 'figura_chi', 'sensibilidad'])
+                                     'fase', 'fotos', 'figura_fase', 'figura_chi', 'sensibilidad'])
     ap.add_argument('nombres', nargs='*', help='tanda (paso tanda), o tandas y corridas (paso lista)')
     ap.add_argument('--solo', nargs='+', help='solo estas corridas')
     a = ap.parse_args()

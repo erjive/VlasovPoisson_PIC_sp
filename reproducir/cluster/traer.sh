@@ -14,7 +14,8 @@
 #          del modelo (8 kB por partícula). Sin él vienen solo los archivos pequeños, que bastan
 #          para "nube_L.py tabla" y "frontera": medidas.npz, capas.npz, campo.npz, resumen.npz,
 #          nucleo.npz, nucleo_capas.npz, params_usados.par, y el .ok, el .meta, el .log y la salida
-#          de Slurm de cada corrida.
+#          de Slurm de cada corrida. También exceso.npz (bulto.exceso) y fotos.npz (nube_L.py fotos: las
+#          instantáneas de las figuras, unos 190 MB con 10^6 partículas) si están.
 # -f       pisa una corrida del PIC que ya exista en el portátil (por omisión se niega).
 # -n       muestra lo que traería, sin copiar.
 #
@@ -48,7 +49,7 @@ for n in $corridas; do
             --include="/$n/armonicos.npz" --include="/$n/perfiles.npz" --include="/$n/perfiles_ancho.npz"
             --include="/$n/cinematica.npz" --include="/$n/respuesta_t5_ext.npz" --include="/$n/respuesta_t5_lin.npz"
             --include="/$n/respuesta_t5_perf.npz" --include="/$n/respuesta_t5_lin_F0t.npz"
-            --include="/$n/params_usados.par")
+            --include="/$n/exceso.npz" --include="/$n/fotos.npz" --include="/$n/params_usados.par")
   [ $grande = 1 ] && filtros+=(--include="/$n/bulto.npz")
 done
 rc=0
